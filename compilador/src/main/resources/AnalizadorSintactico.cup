@@ -1,0 +1,148 @@
+package com.automatasapiens;
+
+import java_cup.runtime.*;
+import java.io.StringReader;
+
+/* --- CÓDIGO INTERNO DEL PARSER PARA ERRORES ESPECÍFICOS --- */
+parser code {:
+    private String detalleError = "";
+
+    // Se ejecuta automáticamente cuando el parser detecta el error sintáctico
+    @Override
+    public void syntax_error(java_cup.runtime.Symbol cur_token) {
+        String nombreToken = sym.terminalNames[cur_token.sym];
+        int linea = cur_token.left + 1;    // En CUP, 'left' guarda la línea de origen
+        int columna = cur_token.right + 1; // 'right' guarda la columna
+
+        this.detalleError = String.format(
+            "Se encontró el token '%s' (Lexema: '%s') inesperadamente en la Línea %d, Columna %d.",
+            nombreToken, (cur_token.value != null ? cur_token.value.toString() : nombreToken), linea, columna
+        );
+    }
+
+    // Método público para recuperar el detalle del error en la interfaz
+    public String getDetalleError() {
+        return this.detalleError.isEmpty() ? "Error de estructura sintáctica general." : this.detalleError;
+    }
+:};
+
+
+/* --- DECLARACIÓN DE SÍMBOLOS TERMINALES (TOKENS DEL LEXER) --- */
+terminal ENTERO, DECIMAL, BOOLEANO, CADENA_TIPO, VACIO;
+terminal CLASE, CONSTRUCTOR, METODO, INICIO, SI, SINO, MIENTRAS, RETORNAR, MOSTRAR, ROMPER;
+terminal PRIVADO, PUBLICO, VERDADERO, FALSO;
+terminal NUEVO, PARA, SEGUN, CASO, DEFECTO, LISTA, PILA, VECTOR, ARBOL;
+terminal MAS, MENOS, POR, DIV, IGUALIGUAL, DISTINTO, MENOR, MAYOR, ASIGNACION, AND, OR;
+terminal LLLAVE, RLLAVE, LPAR, RPAR, LBRACK, RBRACK, PUNTOYCOMA, COMA, PUNTO;
+terminal String ID;
+terminal String NUMERO;
+terminal String LITERAL_CADENA;
+
+/* --- DECLARACIÓN DE SÍMBOLOS NO TERMINALES --- */
+non terminal programa, sentencia, lista_sentencias, expresion, termino, factor;
+non terminal expresion_logica, declaracion_local, asignacion, estructura_si;
+non terminal estructura_mientras, bloque_inicio, estructura_para, estructura_segun;
+non terminal tipo_dato, declaracion_for, asignacion_simple;
+non terminal argumentos, resto_argumentos, lista_casos, caso, literal;
+
+/* --- PRECEDENCIA DE OPERADORES (Para evitar ambigüedades) --- */
+precedence left AND, OR;
+precedence left IGUALIGUAL, DISTINTO, MENOR, MAYOR;
+precedence left MAS, MENOS;
+precedence left POR, DIV;
+
+/* --- REGLAS DE PRODUCCIÓN GRAMATICALES (MOLDE DE SINTAXIS) --- */
+
+// Definimos que el análisis arranca esperando el bloque principal de ejecución
+start with programa;
+
+programa ::= bloque_inicio;
+
+bloque_inicio ::= INICIO LLLAVE lista_sentencias RLLAVE;
+
+lista_sentencias ::= sentencia lista_sentencias
+                   | /* Épsilon (Vacío) */;
+
+sentencia ::= declaracion_local
+            | asignacion
+            | estructura_si
+            | estructura_mientras
+            | estructura_para
+            | estructura_segun
+            | MOSTRAR LPAR expresion RPAR PUNTOYCOMA
+            | RETORNAR expresion PUNTOYCOMA
+            | ROMPER PUNTOYCOMA;
+
+tipo_dato ::= ENTERO
+            | DECIMAL
+            | BOOLEANO
+            | CADENA_TIPO
+            | VACIO
+            | LISTA
+            | PILA
+            | VECTOR
+            | ARBOL;
+
+declaracion_local ::= tipo_dato ID PUNTOYCOMA
+                    | tipo_dato ID ASIGNACION expresion PUNTOYCOMA;
+
+declaracion_for ::= tipo_dato ID ASIGNACION expresion
+                 | ID ASIGNACION expresion;
+
+asignacion_simple ::= ID ASIGNACION expresion;
+
+asignacion ::= ID ASIGNACION expresion PUNTOYCOMA
+            | ID LBRACK expresion RBRACK ASIGNACION expresion PUNTOYCOMA;
+
+estructura_si ::= SI LPAR expresion_logica RPAR LLLAVE lista_sentencias RLLAVE
+                | SI LPAR expresion_logica RPAR LLLAVE lista_sentencias RLLAVE SINO LLLAVE lista_sentencias RLLAVE;
+
+estructura_mientras ::= MIENTRAS LPAR expresion_logica RPAR LLLAVE lista_sentencias RLLAVE;
+
+estructura_para ::= PARA LPAR declaracion_for PUNTOYCOMA expresion_logica PUNTOYCOMA asignacion_simple RPAR LLLAVE lista_sentencias RLLAVE;
+
+estructura_segun ::= SEGUN LPAR expresion RPAR LLLAVE lista_casos RLLAVE;
+
+lista_casos ::= caso lista_casos
+          | caso;
+
+caso ::= CASO literal PUNTOYCOMA lista_sentencias
+    | DEFECTO PUNTOYCOMA lista_sentencias;
+
+expresion ::= expresion MAS termino
+            | expresion MENOS termino
+            | termino;
+
+termino ::= termino POR factor
+          | termino DIV factor
+          | factor;
+
+factor ::= ID
+         | NUMERO
+         | LITERAL_CADENA
+         | VERDADERO
+         | FALSO
+         | LPAR expresion RPAR
+         | NUEVO ID LPAR argumentos RPAR
+         | NUEVO tipo_dato LBRACK expresion RBRACK
+         | ID LBRACK expresion RBRACK
+         ;
+
+argumentos ::= expresion resto_argumentos
+             | /* Épsilon (Vacío) */;
+
+resto_argumentos ::= COMA expresion resto_argumentos
+                   | /* Épsilon (Vacío) */;
+
+literal ::= NUMERO
+          | LITERAL_CADENA
+          | VERDADERO
+          | FALSO
+          | ID;
+
+expresion_logica ::= expresion MAYOR expresion
+                   | expresion MENOR expresion
+                   | expresion IGUALIGUAL expresion
+                   | expresion DISTINTO expresion
+                   | expresion_logica AND expresion_logica
+                   | expresion_logica OR expresion_logica;
